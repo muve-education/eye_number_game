@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>眼動數字連連看 - 主頁</title>
+    <style>
+        /* 防反光簡潔單純背景 */
+        body {
+            background-color: #f4f1ea;
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 95vh;
+            user-select: none;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 1000px;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+            padding: 25px;
+            box-sizing: border-box;
+            text-align: center;
+            position: relative;
+        }
+
+        /* 頂部控制面板 */
+        .top-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            background: #faf8f5;
+            padding: 12px 20px;
+            border-radius: 12px;
+            border: 2px solid #eae5dc;
+            margin-bottom: 20px;
+        }
+
+        .panel-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 5px 0;
+        }
+
+        .panel-label {
+            font-weight: bold;
+            color: #4a3e3d;
+            font-size: 15px;
+        }
+
+        .select-input, .file-btn-label {
+            padding: 6px 12px;
+            font-size: 15px;
+            border-radius: 8px;
+            border: 2px solid #bdc3c7;
+            background: #ffffff;
+            cursor: pointer;
+            color: #2c3e50;
+            font-weight: bold;
+        }
+
+        .file-btn-label {
+            background-color: #e67e22;
+            color: white;
+            border: none;
+            transition: background 0.2s;
+        }
+
+        .file-btn-label:hover {
+            background-color: #d35400;
+        }
+
+        h1 {
+            color: #4a3e3d;
+            margin: 10px 0 5px 0;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #7f8c8d;
+            font-size: 15px;
+            margin-bottom: 15px;
+        }
+
+        /* 遊戲區域版面 */
+        .match-board {
+            position: relative;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            min-height: 520px;
+            padding: 10px;
+        }
+
+        /* 連線 SVG 繪圖層 */
+        #line-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .column {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            height: 500px;
+            z-index: 20;
+        }
+
+        /* 眼動可選取元件基底 */
+        .gaze-target {
+            position: relative;
+            background: #faf8f5;
+            border: 4px solid #dcd6cd;
+            border-radius: 16px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            transition: transform 0.2s, border-color 0.2s;
+            box-sizing: border-box;
+        }
+
+        /* 數字側 (左側) */
+        .number-box {
+            width: 160px;
+            height: 140px;
+            font-size: 64px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+
+        /* 實體物數量側 (右側) */
+        .object-box {
+            width: 320px;
+            height: 140px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-content: center;
+            gap: 8px;
+            padding: 8px;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        /* 實體圖案元件 */
+        .item-icon {
+            font-size: 56px;
+            line-height: 1;
+            display: inline-block;
+        }
+
+        .custom-img-icon {
+            width: 56px;
+            height: 56px;
+            object-fit: contain;
+        }
+
+        /* 選取與配對狀態 */
+        .gaze-target.selected {
+            border-color: #3498db;
+            background-color: #ebf5fb;
+            transform: scale(1.04);
+        }
+
+        .gaze-target.matched {
+            border-color: #2ecc71;
+            background-color: #e8f8f0;
+            cursor: default;
+        }
+
+        /* 環形凝視進度條 overlay */
+        .dwell-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: 12px;
+            pointer-events: none;
+            box-sizing: border-box;
+        }
+
+        .dwell-circle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 70px;
+            height: 70px;
+            pointer-events: none;
+            display: none;
+        }
+
+        .dwell-circle circle {
+            fill: none;
+            stroke-width: 7;
+            stroke: #e74c3c;
+            stroke-dasharray: 176;
+            stroke-dashoffset: 176;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+            transition: stroke-dashoffset 0.05s linear;
+        }
+
+        /* 右下角打亂按鈕 Floating Button */
+        .shuffle-btn-container {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 10px;
+        }
+
+        .shuffle-btn {
+            background-color: #8e44ad;
+            color: white;
+            border: none;
+            padding: 12px 22px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        .shuffle-btn:hover {
+            background-color: #7d3c98;
+        }
+
+        .shuffle-btn:active {
+            transform: scale(0.96);
+        }
+
+        /* 完成對話框 Modal */
+        .modal-overlay {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 20px;
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background: #ffffff;
+            padding: 35px 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            text-align: center;
+            max-width: 400px;
+            width: 80%;
+        }
+
+        .modal-content h2 {
+            color: #27ae60;
+            margin-top: 0;
+            font-size: 26px;
+        }
+
+        .modal-btn {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            margin: 10px;
+            transition: background 0.2s;
+        }
+
+        .modal-btn:hover {
+            background-color: #2980b9;
+        }
+
+        .modal-btn-close {
+            background-color: #7f8c8d;
+        }
+
+        .modal-btn-close:hover {
+            background-color: #626d6e;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    
+    <!-- 頂部控制面板 -->
+    <div class="top-panel">
+        <!-- 難度選擇 -->
+        <div class="panel-group">
+            <span class="panel-label">🎯 關卡難度：</span>
+            <select id="difficulty-select" class="select-input" onchange="startNewGame()">
+                <option value="low">低 (1 ~ 5)</option>
+                <option value="mid" selected>中 (1 ~ 10)</option>
+                <option value="high">高 (10 以上)</option>
+            </select>
+        </div>
+
+        <!-- 自訂圖案上傳 -->
+        <div class="panel-group">
+            <label for="custom-icon-upload" class="file-btn-label">📁 上傳自訂實體圖案</label>
+            <input type="file" id="custom-icon-upload" accept="image/*" style="display:none;" onchange="handleCustomIconUpload(event)">
+            <span id="upload-status-text" style="font-size: 12px; color: #7f8c8d;">(預設水果圖示)</span>
+        </div>
+
+        <!-- 右上角凝視秒數調整 (0.5 - 1.5 秒) -->
+        <div class="panel-group">
+            <span class="panel-label">⏱️ 凝視觸發秒數：</span>
+            <select id="dwell-time-select" class="select-input" onchange="updateDwellTime()">
+                <option value="500">0.5 秒 (快速)</option>
+                <option value="800">0.8 秒</option>
+                <option value="1000">1.0 秒</option>
+                <option value="1200">1.2 秒</option>
+                <option value="1500" selected>1.5 秒 (標準)</option>
+            </select>
+        </div>
+    </div>
+
+    <h1>👀 眼動數字連連看</h1>
+    <div class="subtitle">凝視左側數字選取，再掃視至右側凝視正確數量的圖案配對連線！</div>
+
+    <!-- 遊戲看板 -->
+    <div class="match-board" id="match-board">
+        <svg id="line-canvas"></svg>
+        <div class="column" id="num-column"></div>
+        <div class="column" id="obj-column"></div>
+    </div>
+
+    <!-- 右下角打亂順序按鈕 -->
+    <div class="shuffle-btn-container">
+        <button class="shuffle-btn" onclick="shuffleObjectsOrder()">🔀 打亂右側圖案順序</button>
+    </div>
+
+    <!-- 完成對話框 -->
+    <div id="finish-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2>🎉 太棒了！全部配對成功！</h2>
+            <p style="font-size: 18px; color: #555;">請問接下來要繼續挑戰下一題嗎？</p>
+            <div style="margin-top: 25px;">
+                <button class="modal-btn" onclick="startNewGame()">玩下一題</button>
+                <button class="modal-btn modal-btn-close" onclick="closeGame()">關閉遊戲</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let DWELL_TIME = 1500;
+    const DEFAULT_ICONS = ['🍎', '⭐', '🐱', '🐶', '🚗', '🌸', '🎈', '🐥', '🍓'];
+    let customImageSrc = null;
+
+    let currentNumbers = [];
+    let currentObjects = [];
+    let selectedNumIndex = null;
+    let matchedPairsCount = 0;
+    
+    let dwellTimer = null;
+    let dwellStartTime = 0;
+    let animFrameReq = null;
+    let activeGazeTarget = null;
+
+    window.onload = () => {
+        updateDwellTime();
+        startNewGame();
+        window.addEventListener('resize', redrawLines);
+    };
+
+    function updateDwellTime() {
+        const select = document.getElementById('dwell-time-select');
+        DWELL_TIME = parseInt(select.value);
+    }
+
+    function handleCustomIconUpload(event) {
+        const file = event.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                customImageSrc = e.target.result;
+                document.getElementById('upload-status-text').innerText = `✅ 已套用：${file.name}`;
+                document.getElementById('upload-status-text').style.color = '#27ae60';
+                renderBoard();
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function startNewGame() {
+        document.getElementById('finish-modal').style.display = 'none';
+        matchedPairsCount = 0;
+        selectedNumIndex = null;
+        clearCanvas();
+
+        const diff = document.getElementById('difficulty-select').value;
+        let pool = [];
+
+        if (diff === 'low') {
+            pool = [1, 2, 3, 4, 5];
+        } else if (diff === 'mid') {
+            pool = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        } else {
+            pool = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+        }
+
+        pool.sort(() => Math.random() - 0.5);
+        currentNumbers = pool.slice(0, 3);
+
+        const randomDefaultIcon = DEFAULT_ICONS[Math.floor(Math.random() * DEFAULT_ICONS.length)];
+        currentObjects = currentNumbers.map(num => ({ val: num, icon: randomDefaultIcon }));
+        currentObjects.sort(() => Math.random() - 0.5);
+
+        renderBoard();
+    }
+
+    function shuffleObjectsOrder() {
+        if (matchedPairsCount > 0) {
+            alert("遊戲已開始進行連線，無法重新打亂！若要換新題目請點擊「玩下一題」。");
+            return;
+        }
+        currentObjects.sort(() => Math.random() - 0.5);
+        renderBoard();
+    }
+
+    function renderBoard() {
+        const numCol = document.getElementById('num-column');
+        const objCol = document.getElementById('obj-column');
+        numCol.innerHTML = '';
+        objCol.innerHTML = '';
+
+        currentNumbers.forEach((num, idx) => {
+            const numBox = document.createElement('div');
+            numBox.className = 'gaze-target number-box';
+            numBox.dataset.type = 'number';
+            numBox.dataset.index = idx;
+            numBox.dataset.val = num;
+            numBox.innerText = num;
+
+            attachGazeEvents(numBox);
+            numCol.appendChild(numBox);
+        });
+
+        currentObjects.forEach((obj, idx) => {
+            const objBox = document.createElement('div');
+            objBox.className = 'gaze-target object-box';
+            objBox.dataset.type = 'object';
+            objBox.dataset.index = idx;
+            objBox.dataset.val = obj.val;
+
+            // 依數量動態縮放尺寸，避免超過框框
+            let iconSize = 56;
+            let gapSize = 8;
+            let paddingSize = 8;
+
+            if (obj.val >= 10 && obj.val <= 12) {
+                iconSize = 36;
+                gapSize = 4;
+                paddingSize = 6;
+            } else if (obj.val > 12) {
+                iconSize = 28;
+                gapSize = 3;
+                paddingSize = 4;
+            }
+
+            objBox.style.gap = `${gapSize}px`;
+            objBox.style.padding = `${paddingSize}px`;
+
+            for (let i = 0; i < obj.val; i++) {
+                if (customImageSrc) {
+                    const img = document.createElement('img');
+                    img.src = customImageSrc;
+                    img.className = 'custom-img-icon';
+                    img.style.width = `${iconSize}px`;
+                    img.style.height = `${iconSize}px`;
+                    objBox.appendChild(img);
+                } else {
+                    const iconSpan = document.createElement('span');
+                    iconSpan.className = 'item-icon';
+                    iconSpan.style.fontSize = `${iconSize}px`;
+                    iconSpan.innerText = obj.icon;
+                    objBox.appendChild(iconSpan);
+                }
+            }
+
+            attachGazeEvents(objBox);
+            objCol.appendChild(objBox);
+        });
+    }
+
+    function attachGazeEvents(element) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "dwell-circle");
+        svg.setAttribute("viewBox", "0 0 60 60");
+        svg.innerHTML = `<circle cx="30" cy="30" r="28"></circle>`;
+        element.appendChild(svg);
+
+        element.addEventListener('mouseenter', (e) => onGazeEnter(e.currentTarget));
+        element.addEventListener('mouseleave', (e) => onGazeLeave(e.currentTarget));
+    }
+
+    function onGazeEnter(target) {
+        if (target.classList.contains('matched')) return;
+
+        activeGazeTarget = target;
+        dwellStartTime = Date.now();
+        const circle = target.querySelector('.dwell-circle');
+        const circleShape = circle.querySelector('circle');
+        
+        circle.style.display = 'block';
+
+        function updateProgress() {
+            const elapsed = Date.now() - dwellStartTime;
+            const progress = Math.min(elapsed / DWELL_TIME, 1);
+            const offset = 176 * (1 - progress);
+            circleShape.style.strokeDashoffset = offset;
+
+            if (progress < 1) {
+                animFrameReq = requestAnimationFrame(updateProgress);
+            } else {
+                onGazeTrigger(target);
+                onGazeLeave(target);
+            }
+        }
+        animFrameReq = requestAnimationFrame(updateProgress);
+    }
+
+    function onGazeLeave(target) {
+        if (animFrameReq) cancelAnimationFrame(animFrameReq);
+        activeGazeTarget = null;
+
+        const circle = target.querySelector('.dwell-circle');
+        if (circle) {
+            circle.style.display = 'none';
+            const circleShape = circle.querySelector('circle');
+            if (circleShape) circleShape.style.strokeDashoffset = 176;
+        }
+    }
+
+    function onGazeTrigger(target) {
+        const type = target.dataset.type;
+        const val = parseInt(target.dataset.val);
+
+        if (type === 'number') {
+            document.querySelectorAll('.number-box').forEach(el => el.classList.remove('selected'));
+            target.classList.add('selected');
+            selectedNumIndex = parseInt(target.dataset.index);
+        } else if (type === 'object') {
+            if (selectedNumIndex !== null) {
+                const numElement = document.querySelectorAll('.number-box')[selectedNumIndex];
+                const selectedVal = parseInt(numElement.dataset.val);
+
+                if (selectedVal === val) {
+                    numElement.classList.remove('selected');
+                    numElement.classList.add('matched');
+                    target.classList.add('matched');
+
+                    drawLine(numElement, target);
+                    matchedPairsCount++;
+                    selectedNumIndex = null;
+
+                    if (matchedPairsCount === 3) {
+                        setTimeout(() => {
+                            document.getElementById('finish-modal').style.display = 'flex';
+                        }, 500);
+                    }
+                } else {
+                    numElement.classList.remove('selected');
+                    selectedNumIndex = null;
+                }
+            }
+        }
+    }
+
+    function drawLine(startElem, endElem) {
+        const canvas = document.getElementById('line-canvas');
+        const boardRect = document.getElementById('match-board').getBoundingClientRect();
+        
+        const startRect = startElem.getBoundingClientRect();
+        const endRect = endElem.getBoundingClientRect();
+
+        const x1 = startRect.right - boardRect.left;
+        const y1 = startRect.top + startRect.height / 2 - boardRect.top;
+        
+        const x2 = endRect.left - boardRect.left;
+        const y2 = endRect.top + endRect.height / 2 - boardRect.top;
+
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", x1);
+        line.setAttribute("y1", y1);
+        line.setAttribute("x2", x2);
+        line.setAttribute("y2", y2);
+        line.setAttribute("stroke", "#2ecc71");
+        line.setAttribute("stroke-width", "6");
+        line.setAttribute("stroke-linecap", "round");
+
+        canvas.appendChild(line);
+    }
+
+    function clearCanvas() {
+        document.getElementById('line-canvas').innerHTML = '';
+    }
+
+    function redrawLines() {
+        clearCanvas();
+        const matchedNumbers = document.querySelectorAll('.number-box.matched');
+        matchedNumbers.forEach(numElem => {
+            const val = numElem.dataset.val;
+            const objElem = document.querySelector(`.object-box.matched[data-val="${val}"]`);
+            if (objElem) {
+                drawLine(numElem, objElem);
+            }
+        });
+    }
+
+    function closeGame() {
+        document.getElementById('game-container').innerHTML = `
+            <h1 style="margin-top: 60px; color: #2c3e50;">遊戲已結束，感謝體驗！</h1>
+            <p style="font-size: 18px; color: #7f8c8d;">若需重新遊玩，請重新整理網頁頁面即可。</p>
+        `;
+    }
+</script>
+
+</body>
+</html>
