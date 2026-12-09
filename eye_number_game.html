@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>眼動數字連連看 (進階版)</title>
+    <title>眼動數字連連看 - 主頁</title>
     <style>
         /* 防反光簡潔單純背景 */
         body {
             background-color: #f4f1ea;
-            font-family: "Microsoft JhengHei", sans-serif;
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
             margin: 0;
             padding: 20px;
             display: flex;
@@ -30,7 +30,7 @@
             position: relative;
         }
 
-        /* 頂部控制面板 (控制列與凝視秒數調整) */
+        /* 頂部控制面板 */
         .top-panel {
             display: flex;
             justify-content: space-between;
@@ -153,11 +153,11 @@
             align-content: center;
             gap: 8px;
             padding: 8px;
-            overflow: hidden; /* 防止溢出 */
+            overflow: hidden;
             box-sizing: border-box;
         }
 
-        /* 實體圖案元件（預設與動態縮放樣式） */
+        /* 實體圖案元件 */
         .item-icon {
             font-size: 56px;
             line-height: 1;
@@ -338,7 +338,7 @@
     </div>
 
     <h1>👀 眼動數字連連看</h1>
-    <div class="subtitle">凝視左側數字選取，再掃視至右側凝視正確數量的圖案配對連線！</div>
+    <div class="subtitle">可先選數字或先選圖案！完成凝視選取後，掃視連線至對應目標。</div>
 
     <!-- 遊戲看板 -->
     <div class="match-board" id="match-board">
@@ -366,14 +366,13 @@
 </div>
 
 <script>
-    // 預設變數與設定
-    let DWELL_TIME = 1500; // 預設凝視 1.5 秒
+    let DWELL_TIME = 1500;
     const DEFAULT_ICONS = ['🍎', '⭐', '🐱', '🐶', '🚗', '🌸', '🎈', '🐥', '🍓'];
-    let customImageSrc = null; // 儲存自訂上傳圖案的 Data URL
+    let customImageSrc = null;
 
     let currentNumbers = [];
     let currentObjects = [];
-    let selectedNumIndex = null;
+    let selectedFirstTarget = null; // 儲存第一個被凝視選取的物件 ({ element, type, val })
     let matchedPairsCount = 0;
     
     let dwellTimer = null;
@@ -387,13 +386,11 @@
         window.addEventListener('resize', redrawLines);
     };
 
-    // 更新凝視時間設定
     function updateDwellTime() {
         const select = document.getElementById('dwell-time-select');
         DWELL_TIME = parseInt(select.value);
     }
 
-    // 上傳自訂實體圖案處理
     function handleCustomIconUpload(event) {
         const file = event.target.files[0];
         if (file) {
@@ -402,17 +399,16 @@
                 customImageSrc = e.target.result;
                 document.getElementById('upload-status-text').innerText = `✅ 已套用：${file.name}`;
                 document.getElementById('upload-status-text').style.color = '#27ae60';
-                renderBoard(); // 重新渲染當前圖面套用新圖案
+                renderBoard();
             };
             reader.readAsDataURL(file);
         }
     }
 
-    // 開始新遊戲 (依據難度抽取 3 個數字)
     function startNewGame() {
         document.getElementById('finish-modal').style.display = 'none';
         matchedPairsCount = 0;
-        selectedNumIndex = null;
+        selectedFirstTarget = null;
         clearCanvas();
 
         const diff = document.getElementById('difficulty-select').value;
@@ -422,15 +418,13 @@
             pool = [1, 2, 3, 4, 5];
         } else if (diff === 'mid') {
             pool = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-        } else { // high: 10 以上
+        } else {
             pool = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
         }
 
-        // 隨機抽取 3 個數字
         pool.sort(() => Math.random() - 0.5);
         currentNumbers = pool.slice(0, 3);
 
-        // 準備右側實體物件並隨機打亂
         const randomDefaultIcon = DEFAULT_ICONS[Math.floor(Math.random() * DEFAULT_ICONS.length)];
         currentObjects = currentNumbers.map(num => ({ val: num, icon: randomDefaultIcon }));
         currentObjects.sort(() => Math.random() - 0.5);
@@ -438,7 +432,6 @@
         renderBoard();
     }
 
-    // 重新打亂右側圖案排列順序
     function shuffleObjectsOrder() {
         if (matchedPairsCount > 0) {
             alert("遊戲已開始進行連線，無法重新打亂！若要換新題目請點擊「玩下一題」。");
@@ -448,14 +441,12 @@
         renderBoard();
     }
 
-    // 渲染遊戲版面
     function renderBoard() {
         const numCol = document.getElementById('num-column');
         const objCol = document.getElementById('obj-column');
         numCol.innerHTML = '';
         objCol.innerHTML = '';
 
-        // 渲染左側數字
         currentNumbers.forEach((num, idx) => {
             const numBox = document.createElement('div');
             numBox.className = 'gaze-target number-box';
@@ -468,7 +459,6 @@
             numCol.appendChild(numBox);
         });
 
-        // 渲染右側實體物數量
         currentObjects.forEach((obj, idx) => {
             const objBox = document.createElement('div');
             objBox.className = 'gaze-target object-box';
@@ -476,12 +466,16 @@
             objBox.dataset.index = idx;
             objBox.dataset.val = obj.val;
 
-            // ✨ 計算自適應縮放尺寸 (數量越多，尺寸微幅縮小，確保不溢出框框)
-            let iconSize = 56; // 預設放大尺寸
+            // ✨ 依據數量精細對應縮放尺寸 (包含 7、8、9 的比例微調)
+            let iconSize = 56;
             let gapSize = 8;
             let paddingSize = 8;
 
-            if (obj.val >= 10 && obj.val <= 12) {
+            if (obj.val >= 7 && obj.val <= 9) {
+                iconSize = 42; // 中等關卡 7, 8, 9 特殊微調縮小
+                gapSize = 6;
+                paddingSize = 6;
+            } else if (obj.val >= 10 && obj.val <= 12) {
                 iconSize = 36;
                 gapSize = 4;
                 paddingSize = 6;
@@ -494,10 +488,8 @@
             objBox.style.gap = `${gapSize}px`;
             objBox.style.padding = `${paddingSize}px`;
 
-            // 產生對應數量的圖示
             for (let i = 0; i < obj.val; i++) {
                 if (customImageSrc) {
-                    // 若有自訂上傳圖片
                     const img = document.createElement('img');
                     img.src = customImageSrc;
                     img.className = 'custom-img-icon';
@@ -505,7 +497,6 @@
                     img.style.height = `${iconSize}px`;
                     objBox.appendChild(img);
                 } else {
-                    // 預設 Emoji 圖示
                     const iconSpan = document.createElement('span');
                     iconSpan.className = 'item-icon';
                     iconSpan.style.fontSize = `${iconSize}px`;
@@ -519,7 +510,6 @@
         });
     }
 
-    // 綁定眼動凝視事件
     function attachGazeEvents(element) {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("class", "dwell-circle");
@@ -531,7 +521,6 @@
         element.addEventListener('mouseleave', (e) => onGazeLeave(e.currentTarget));
     }
 
-    // 視線進入事件
     function onGazeEnter(target) {
         if (target.classList.contains('matched')) return;
 
@@ -558,7 +547,6 @@
         animFrameReq = requestAnimationFrame(updateProgress);
     }
 
-    // 視線離開事件
     function onGazeLeave(target) {
         if (animFrameReq) cancelAnimationFrame(animFrameReq);
         activeGazeTarget = null;
@@ -571,45 +559,57 @@
         }
     }
 
-    // 凝視滿額觸發選取與連線判斷
+    // ✨ 支援雙向連連看配對邏輯（先圖後數 或 先數後圖）
     function onGazeTrigger(target) {
         const type = target.dataset.type;
         const val = parseInt(target.dataset.val);
 
-        if (type === 'number') {
-            document.querySelectorAll('.number-box').forEach(el => el.classList.remove('selected'));
+        if (!selectedFirstTarget) {
+            // 尚未選擇第一項：紀錄第一個選取的目標（無論是數字或圖案）
+            selectedFirstTarget = { element: target, type: type, val: val };
             target.classList.add('selected');
-            selectedNumIndex = parseInt(target.dataset.index);
-        } else if (type === 'object') {
-            if (selectedNumIndex !== null) {
-                const numElement = document.querySelectorAll('.number-box')[selectedNumIndex];
-                const selectedVal = parseInt(numElement.dataset.val);
+        } else {
+            // 已經選取第一項
+            if (selectedFirstTarget.element === target) {
+                // 重複點選同一項，取消選取
+                target.classList.remove('selected');
+                selectedFirstTarget = null;
+                return;
+            }
 
-                if (selectedVal === val) {
-                    // 配對成功！
-                    numElement.classList.remove('selected');
-                    numElement.classList.add('matched');
-                    target.classList.add('matched');
+            if (selectedFirstTarget.type === type) {
+                // 點選同側類型 (如數連數、圖連圖)，切換選擇標的
+                selectedFirstTarget.element.classList.remove('selected');
+                selectedFirstTarget = { element: target, type: type, val: val };
+                target.classList.add('selected');
+                return;
+            }
 
-                    drawLine(numElement, target);
-                    matchedPairsCount++;
-                    selectedNumIndex = null;
+            // 跨側選擇 (圖連數 或 數連圖)
+            if (selectedFirstTarget.val === val) {
+                // 配對成功！
+                selectedFirstTarget.element.classList.remove('selected');
+                selectedFirstTarget.element.classList.add('matched');
+                target.classList.add('matched');
 
-                    if (matchedPairsCount === 3) {
-                        setTimeout(() => {
-                            document.getElementById('finish-modal').style.display = 'flex';
-                        }, 500);
-                    }
-                } else {
-                    // 配對失敗，解除選取
-                    numElement.classList.remove('selected');
-                    selectedNumIndex = null;
+                // 畫出兩者間連線
+                drawLine(selectedFirstTarget.element, target);
+                matchedPairsCount++;
+                selectedFirstTarget = null;
+
+                if (matchedPairsCount === 3) {
+                    setTimeout(() => {
+                        document.getElementById('finish-modal').style.display = 'flex';
+                    }, 500);
                 }
+            } else {
+                // 配對失敗，解除選取狀態
+                selectedFirstTarget.element.classList.remove('selected');
+                selectedFirstTarget = null;
             }
         }
     }
 
-    // 繪製連線
     function drawLine(startElem, endElem) {
         const canvas = document.getElementById('line-canvas');
         const boardRect = document.getElementById('match-board').getBoundingClientRect();
@@ -617,10 +617,17 @@
         const startRect = startElem.getBoundingClientRect();
         const endRect = endElem.getBoundingClientRect();
 
-        const x1 = startRect.right - boardRect.left;
+        // 自動判斷左右起終點 X 座標
+        let x1, x2;
+        if (startRect.left < endRect.left) {
+            x1 = startRect.right - boardRect.left;
+            x2 = endRect.left - boardRect.left;
+        } else {
+            x1 = startRect.left - boardRect.left;
+            x2 = endRect.right - boardRect.left;
+        }
+
         const y1 = startRect.top + startRect.height / 2 - boardRect.top;
-        
-        const x2 = endRect.left - boardRect.left;
         const y2 = endRect.top + endRect.height / 2 - boardRect.top;
 
         const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -651,7 +658,6 @@
         });
     }
 
-    // 關閉遊戲
     function closeGame() {
         document.getElementById('game-container').innerHTML = `
             <h1 style="margin-top: 60px; color: #2c3e50;">遊戲已結束，感謝體驗！</h1>
